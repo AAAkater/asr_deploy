@@ -184,33 +184,82 @@ def make_init_message(
 
 async def record_microphone(cfg: StreamConfig, ws: websockets.ClientConnection) -> None:
     """Capture mic audio via PyAudio and stream chunks to the server."""
+    import numpy as np
     import pyaudio
 
-    RATE = 16000
+    TARGET_RATE = 16000
     chunk_size_ms = 60 * cfg.chunk_size[1] / cfg.chunk_interval
-    CHUNK = int(RATE / 1000 * chunk_size_ms)
-
-    hotword_msg = parse_hotword(cfg.hotword)
-    init_msg = make_init_message(cfg, "microphone", RATE, "pcm", hotword_msg)
-    await ws.send(init_msg)
 
     pa = pyaudio.PyAudio()
-    try:
-        stream = pa.open(
-            format=pyaudio.paInt16,
-            channels=1,
-            rate=RATE,
-            input=True,
-            frames_per_buffer=CHUNK,
-        )
+
+    # Probe the device for a supported sample rate
+    candidate_rates = [TARGET_RATE, 44100, 48000, 22050, 8000]
+    mic_rate = None
+    for rate in candidate_rates:
         try:
-            while True:
-                await ws.send(stream.read(CHUNK))
-                await asyncio.sleep(0.005)
-        finally:
-            stream.stop_stream()
-            stream.close()
+            test_stream = pa.open(
+                format=pyaudio.paInt16,
+                channels=1,
+                rate=rate,
+                input=True,
+                frames_per_buffer=int(rate / 1000 * chunk_size_ms),
+                start=False,
+            )
+            test_stream.close()
+            mic_rate = rate
+            break
+        except OSError:
+            continue
+
+    if mic_rate is None:
+        pa.terminate()
+        raise RuntimeError(
+            "No supported sample rate found for the microphone. "
+            f"Tried {candidate_rates}"
+        )
+
+    if mic_rate != TARGET_RATE:
+        print(
+            f"Mic uses {mic_rate}Hz, resampling to {TARGET_RATE}Hz.",
+            flush=True,
+        )
+
+    CHUNK = int(mic_rate / 1000 * chunk_size_ms)
+    stream = pa.open(
+        format=pyaudio.paInt16,
+        channels=1,
+        rate=mic_rate,
+        input=True,
+        frames_per_buffer=CHUNK,
+    )
+
+    hotword_msg = parse_hotword(cfg.hotword)
+    init_msg = make_init_message(cfg, "microphone", TARGET_RATE, "pcm", hotword_msg)
+    await ws.send(init_msg)
+
+    try:
+        while True:
+            data = stream.read(CHUNK, exception_on_overflow=False)
+
+            # Resample to 16 kHz if necessary
+            if mic_rate != TARGET_RATE:
+                pcm16 = np.frombuffer(data, dtype=np.int16)
+                audio_float = pcm16.astype(np.float32) / 32767.0
+                target_len = int(len(audio_float) * TARGET_RATE / mic_rate)
+                resampled = np.interp(
+                    np.linspace(0, len(audio_float) - 1, target_len),
+                    np.arange(len(audio_float)),
+                    audio_float,
+                )
+                data = (
+                    (np.clip(resampled, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
+                )
+
+            await ws.send(data)
+            await asyncio.sleep(0.005)
     finally:
+        stream.stop_stream()
+        stream.close()
         pa.terminate()
 
 
