@@ -178,3 +178,82 @@ docker compose down
 
 ## Qwen3-ASR 实时对话部署
 
+### 启动 vLLM 服务
+
+```bash
+docker compose up -d vllm
+```
+
+服务启动后监听 `8000` 端口，提供 OpenAI Realtime API 兼容的 WebSocket 接口。
+
+### 客户端使用 (vllm_asr.py)
+
+`vllm_asr.py` 通过 WebSocket 连接 vLLM Realtime API，支持麦克风实时流式识别和 WAV 文件离线识别。
+
+#### 安装依赖
+
+依赖已在 `pyproject.toml` 中配置，直接使用：
+
+```bash
+uv sync
+```
+
+#### 麦克风实时识别
+
+```bash
+uv run vllm_asr.py --mic --host localhost --port 8000
+```
+
+按 `Ctrl+C` 停止。
+
+#### 音频文件识别
+
+```bash
+uv run vllm_asr.py --file audio.wav --host localhost --port 8000
+```
+
+支持任意采样率的 WAV 文件（自动重采样到 16kHz），支持单声道/立体声。
+
+#### 带认证的用法
+
+```bash
+uv run vllm_asr.py --mic --api-key sk-xxxxx
+```
+
+API Key 通过 `--api-key` 传入，会以 `Authorization: Bearer` 头附加到 WebSocket 连接。
+
+#### 指定模型
+
+```bash
+uv run vllm_asr.py --mic --model Qwen/Qwen3-ASR-1.7B
+```
+
+默认模型为 `Qwen/Qwen3-ASR-1.7B`。
+
+#### 列出可用麦克风
+
+```bash
+uv run vllm_asr.py --list-devices
+```
+
+#### 选择指定麦克风
+
+```bash
+uv run vllm_asr.py --mic --device 2
+```
+
+#### 参数速查
+
+| 参数             | 默认值                | 说明                        |
+| ---------------- | --------------------- | --------------------------- |
+| `--mic`          | -                     | 麦克风实时模式              |
+| `--file`         | 无                    | WAV 文件路径                |
+| `--host`         | `localhost`           | vLLM 服务器地址             |
+| `--port`         | `8000`                | vLLM 服务器端口             |
+| `--model`        | `Qwen/Qwen3-ASR-1.7B` | 模型名称                    |
+| `--api-key`      | 无                    | 可选 API Key（Bearer 认证） |
+| `--device`       | 无                    | PyAudio 输入设备索引        |
+| `--list-devices` | -                     | 列出可用音频输入设备并退出  |
+| `--chunk-ms`     | `60`                  | 音频块大小（毫秒）          |
+
+> **注意**：部分 Linux 麦克风设备不支持 16kHz 采样率，程序会自动探测可用采样率并进行实时重采样。

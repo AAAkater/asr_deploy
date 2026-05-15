@@ -12,3 +12,23 @@ services:
       - ./funasr-runtime-resources/log.txt:/workspace/FunASR/runtime/log.txt
     working_dir: /workspace/FunASR/runtime
     command: sleep infinity
+
+  vllm:
+    image: vllm/vllm-openai:latest
+    container_name: vllm-server
+    runtime: nvidia
+    ports:
+      - "8000:8000"
+    environment:
+      - HF_TOKEN=${HF_TOKEN}
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ipc: host
+    command: --model Qwen/Qwen3-ASR-1.7B
