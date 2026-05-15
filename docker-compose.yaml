@@ -1,0 +1,14 @@
+name: realtime-asr
+
+services:
+  funasr:
+    image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-online-cpu-0.1.13
+    container_name: funasr-server
+    privileged: true
+    ports:
+      - "10096:10095"
+    volumes:
+      - ./funasr-runtime-resources/models:/workspace/models
+      - ./funasr-runtime-resources/log.txt:/workspace/FunASR/runtime/log.txt
+    working_dir: /workspace/FunASR/runtime
+    command: sleep infinity

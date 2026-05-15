@@ -1,0 +1,18 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# FunASR runtime resources (keep .gitkeep to preserve directory structure)
+funasr-runtime-resources/*
+!funasr-runtime-resources/.gitkeep
+!funasr-runtime-resources/models/
+funasr-runtime-resources/models/*
+!funasr-runtime-resources/models/.gitkeep
+logs
